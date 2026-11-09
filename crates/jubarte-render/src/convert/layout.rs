@@ -4969,6 +4969,16 @@ impl<'a> Layout<'a> {
                 rotate_deg: img.rotate_deg,
                 oval: img.oval,
             }),
+            ImageKind::Png(png) => self.current().ops.push(Op::Png {
+                x,
+                y,
+                dw,
+                dh,
+                png: png.clone(),
+                crop: img.crop,
+                rotate_deg: img.rotate_deg,
+                oval: img.oval,
+            }),
             ImageKind::Metafile { raster, texts } => {
                 self.paint_image_kind(img, raster, x, y, dw, dh);
                 self.paint_meta_texts(img, texts, x, y, dw, dh);

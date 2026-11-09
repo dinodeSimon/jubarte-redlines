@@ -658,13 +658,17 @@ fn source_metafile_picture_effects_preserve_every_pixel_and_owned_text_record() 
             panic!("{name}: WMF raster layer")
         };
         assert_eq!((*width, *height), (4, 4));
-        assert_eq!(bytes, &expected.repeat(16), "{name}");
+        assert_eq!(&bytes[..], &expected.repeat(16)[..], "{name}");
         let expected_alpha = soft.then(|| {
             vec![
                 128, 128, 128, 128, 128, 255, 255, 128, 128, 255, 255, 128, 128, 128, 128, 128,
             ]
         });
-        assert_eq!(alpha, &expected_alpha, "{name}");
+        assert_eq!(
+            alpha.as_deref().map(Vec::as_slice),
+            expected_alpha.as_deref(),
+            "{name}"
+        );
         let mut layout = Layout::new(&fonts, compact_page(), HfChrome::default(), 15);
         layout.emit_image_in(img, &Defaults::word().para);
         assert_eq!(layout.pages.len(), 1);
@@ -862,7 +866,7 @@ fn hide_mark_retains_authored_terminal_media_and_nested_table_carriers() {
                             let ImageKind::Rgb { bytes, .. } = raster.as_ref() else {
                                 panic!("WMF raster")
                             };
-                            assert_eq!(bytes, &vec![0_u8; 48]);
+                            assert_eq!(&bytes[..], &[0_u8; 48][..]);
                         }
                         if kind == "textbox" {
                             let box_ = &tail.boxes[0];
@@ -1008,7 +1012,7 @@ fn hide_mark_retains_authored_terminal_media_and_nested_table_carriers() {
                         raster_ops.first()
                     {
                         assert_eq!((*x, *dw, *dh, *w, *h), (24.0, 40.0, 20.0, 4, 4));
-                        assert_eq!(*bytes, &vec![0_u8; 48]);
+                        assert_eq!(&bytes[..], &[0_u8; 48][..]);
                         assert_eq!(**alpha, None);
                         assert_eq!(*crop, None);
                         assert_eq!(*rot, 0.0);
@@ -1641,8 +1645,8 @@ fn duotone_resolves_system_preset_and_desaturated_colors_and_keeps_alpha() {
     let source = ImageKind::Rgb {
         width: 3,
         height: 1,
-        bytes: vec![255, 0, 0, 0, 255, 0, 0, 0, 255],
-        alpha: Some(vec![0, 128, 255]),
+        bytes: vec![255, 0, 0, 0, 255, 0, 0, 0, 255].into(),
+        alpha: Some(vec![0, 128, 255].into()),
     };
     let ImageKind::Rgb {
         width,
@@ -1654,8 +1658,11 @@ fn duotone_resolves_system_preset_and_desaturated_colors_and_keeps_alpha() {
         panic!("RGB retained")
     };
     assert_eq!((width, height), (3, 1));
-    assert_eq!(bytes, [54, 54, 54, 182, 182, 182, 18, 18, 18]);
-    assert_eq!(alpha, Some(vec![0, 128, 255]));
+    assert_eq!(&bytes[..], &[54, 54, 54, 182, 182, 182, 18, 18, 18][..]);
+    assert_eq!(
+        alpha.as_deref().map(Vec::as_slice),
+        Some(&[0, 128, 255][..])
+    );
 }
 
 #[test]
@@ -2783,13 +2790,16 @@ fn opc_image_routing_retains_literal_pixels_crop_rotation_and_effect_extent() {
             panic!("decoded memory PNG")
         };
         assert_eq!((*width, *height), (2, 2));
-        assert_eq!(bytes, &[255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255]);
         assert_eq!(
-            alpha,
-            &Some(if soft {
-                vec![128, 64, 32, 0]
+            &bytes[..],
+            &[255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255]
+        );
+        assert_eq!(
+            alpha.as_deref().map(Vec::as_slice),
+            Some(if soft {
+                &[128, 64, 32, 0][..]
             } else {
-                vec![255, 128, 64, 0]
+                &[255, 128, 64, 0][..]
             })
         );
         let mut lay = Layout::new(&fonts, compact_page(), HfChrome::default(), 15);
@@ -5470,10 +5480,10 @@ fn chrome_image_rows_retain_each_pixel_owner_and_authored_edge_spacing() {
                             };
                             assert_eq!((*width, *height), (2, 2));
                             assert_eq!(
-                                bytes.as_slice(),
+                                &bytes[..],
                                 [255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255]
                             );
-                            assert_eq!(alpha.as_ref().unwrap().as_slice(), [255, 128, 64, 0]);
+                            assert_eq!(&alpha.as_ref().unwrap()[..], [255, 128, 64, 0]);
                         }
                         assert_eq!(dom.serialize_element(root), source);
                     }

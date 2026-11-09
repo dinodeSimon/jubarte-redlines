@@ -2120,16 +2120,19 @@ pub(super) enum ImageKind {
     Jpeg {
         width: u32,
         height: u32,
-        bytes: Vec<u8>,
+        bytes: pdf::Pixels,
         components: u8,
     },
     Rgb {
         width: u32,
         height: u32,
-        bytes: Vec<u8>,
+        bytes: pdf::Pixels,
         /// PNG alpha, one byte per pixel; PDF `/SMask`.
-        alpha: Option<Vec<u8>>,
+        alpha: Option<pdf::Pixels>,
     },
+    /// An 8-bit PNG without transparency, kept as its file and passed through
+    /// to the PDF undecoded (`png_pass`): only its size is laid out.
+    Png(std::sync::Arc<png_pass::PngPass>),
     /// WMF/EMF/OLE preview: keep the drawing extent in flow even if we
     /// cannot rasterize the bytes (Strict01 cliparts are placeable WMF).
     Reserve,

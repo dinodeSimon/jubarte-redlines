@@ -635,10 +635,12 @@ dependencies = [
 name = "jubarte-render"
 version = "0.21.0"
 dependencies = [
+ "crc32fast",
  "flate2",
  "image",
  "jubarte-dom",
  "jubarte-opc",
+ "png",
  "rustybuzz",
  "serde",
  "serde_json",

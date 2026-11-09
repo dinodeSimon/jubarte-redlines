@@ -48,7 +48,7 @@ fn encoded_jpeg_header_retains_literal_geometry_even_when_pixel_scan_is_unreadab
             panic!("readable JPEG geometry retains the encoded source")
         };
         assert_eq!((width, height, actual), (5, 3, components));
-        assert_eq!(retained, unchanged);
+        assert_eq!(&retained[..], &unchanged[..]);
         assert_eq!(bytes, unchanged);
     }
 }
@@ -110,8 +110,8 @@ fn assert_rgb(kind: ImageKind, expected_bytes: &[u8], expected_alpha: Option<&[u
         panic!("successful pixel effect retains an RGB image")
     };
     assert_eq!((width, height), (3, 3));
-    assert_eq!(bytes, expected_bytes);
-    assert_eq!(alpha.as_deref(), expected_alpha);
+    assert_eq!(&bytes[..], expected_bytes);
+    assert_eq!(alpha.as_deref().map(Vec::as_slice), expected_alpha);
 }
 
 #[test]

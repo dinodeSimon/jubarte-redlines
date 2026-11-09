@@ -452,37 +452,18 @@ pub(super) fn washed_out(kind: ImageKind) -> ImageKind {
         return ImageKind::Metafile { raster, texts };
     }
     let pale = |v: &mut u8| *v = (f32::from(*v) * 0.29 + 206.7).round().min(255.0) as u8;
-    match kind {
-        ImageKind::Jpeg { bytes, .. } => {
-            let Ok(img) = image::load_from_memory(&bytes) else {
-                return ImageKind::Reserve;
-            };
-            let rgb = img.to_rgb8();
-            let (width, height) = (rgb.width(), rgb.height());
-            let mut bytes = rgb.into_raw();
+    match raster_samples(kind) {
+        Ok(Some((width, height, mut bytes, alpha))) => {
             bytes.iter_mut().for_each(pale);
             ImageKind::Rgb {
                 width,
                 height,
-                bytes,
-                alpha: None,
+                bytes: bytes.into(),
+                alpha: alpha.map(Into::into),
             }
         }
-        ImageKind::Rgb {
-            width,
-            height,
-            mut bytes,
-            alpha,
-        } => {
-            bytes.iter_mut().for_each(pale);
-            ImageKind::Rgb {
-                width,
-                height,
-                bytes,
-                alpha,
-            }
-        }
-        other => other,
+        Ok(None) => ImageKind::Reserve,
+        Err(other) => other,
     }
 }
 
@@ -502,21 +483,10 @@ pub(super) fn soften_edges(kind: ImageKind, fx: f32, fy: f32) -> ImageKind {
         let raster = Box::new(soften_edges(*raster, fx, fy));
         return ImageKind::Metafile { raster, texts };
     }
-    let (width, height, bytes, alpha) = match kind {
-        ImageKind::Jpeg { bytes, .. } => {
-            let Ok(img) = image::load_from_memory(&bytes) else {
-                return ImageKind::Reserve;
-            };
-            let rgb = img.to_rgb8();
-            (rgb.width(), rgb.height(), rgb.into_raw(), None)
-        }
-        ImageKind::Rgb {
-            width,
-            height,
-            bytes,
-            alpha,
-        } => (width, height, bytes, alpha),
-        other => return other,
+    let (width, height, bytes, alpha) = match raster_samples(kind) {
+        Ok(Some(samples)) => samples,
+        Ok(None) => return ImageKind::Reserve,
+        Err(other) => return other,
     };
     let (rx, ry) = ((fx * width as f32).max(1.0), (fy * height as f32).max(1.0));
     let mut alpha = alpha.unwrap_or_else(|| vec![255; (width * height) as usize]);
@@ -532,8 +502,8 @@ pub(super) fn soften_edges(kind: ImageKind, fx: f32, fy: f32) -> ImageKind {
     ImageKind::Rgb {
         width,
         height,
-        bytes,
-        alpha: Some(alpha),
+        bytes: bytes.into(),
+        alpha: Some(alpha.into()),
     }
 }
 
@@ -590,21 +560,10 @@ pub(super) fn duotone_image(kind: ImageKind, dom: &Dom, blip: NodeId, pkg: &Part
     let [c1, c2] = colors[..] else {
         return kind;
     };
-    let (width, height, mut bytes, alpha) = match kind {
-        ImageKind::Jpeg { bytes, .. } => {
-            let Ok(img) = image::load_from_memory(&bytes) else {
-                return ImageKind::Reserve;
-            };
-            let rgb = img.to_rgb8();
-            (rgb.width(), rgb.height(), rgb.into_raw(), None)
-        }
-        ImageKind::Rgb {
-            width,
-            height,
-            bytes,
-            alpha,
-        } => (width, height, bytes, alpha),
-        other => return other,
+    let (width, height, mut bytes, alpha) = match raster_samples(kind) {
+        Ok(Some(samples)) => samples,
+        Ok(None) => return ImageKind::Reserve,
+        Err(other) => return other,
     };
     for px in bytes.as_chunks_mut::<3>().0 {
         let luma =
@@ -619,17 +578,77 @@ pub(super) fn duotone_image(kind: ImageKind, dom: &Dom, blip: NodeId, pkg: &Part
     ImageKind::Rgb {
         width,
         height,
-        bytes,
-        alpha,
+        bytes: bytes.into(),
+        alpha: alpha.map(Into::into),
     }
 }
 
+/// The pictures one layout has decoded: by a hash of their bytes, each with
+/// its bytes (shared with a picture kept as its file) and what they decoded
+/// to (`None` for bytes that don't decode).
+type Decoded = HashMap<u64, Vec<(pdf::Pixels, Option<ImageKind>)>>;
+
+thread_local! {
+    /// The pictures decoded during one layout (`DecodedPictures`), by their
+    /// bytes: `None` outside a layout, where nothing is kept.
+    static DECODED: std::cell::RefCell<Option<Decoded>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Keeps each picture decoded once for the layout it is opened for, and lets
+/// them all go when it is dropped (restoring an enclosing layout's).
+pub(super) struct DecodedPictures(Option<Decoded>);
+
+impl DecodedPictures {
+    pub(super) fn open() -> Self {
+        Self(DECODED.with(|cell| cell.replace(Some(HashMap::new()))))
+    }
+}
+
+impl Drop for DecodedPictures {
+    fn drop(&mut self) {
+        let outer = self.0.take();
+        DECODED.with(|cell| *cell.borrow_mut() = outer);
+    }
+}
+
+/// A picture's kind from its bytes: decoded once per layout, then shared (an
+/// `ImageKind` clone shares its samples).
 pub(super) fn decode_image(bytes: Vec<u8>) -> Option<ImageKind> {
-    if let Some((width, height, rgb, texts)) = metafile::render(&bytes) {
+    let key = {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        std::hash::Hash::hash(&bytes[..], &mut h);
+        std::hash::Hasher::finish(&h)
+    };
+    let cached = DECODED.with(|cell| {
+        cell.borrow().as_ref().map(|map| {
+            map.get(&key)
+                .and_then(|seen| seen.iter().find(|(b, _)| b[..] == bytes[..]))
+                .map(|(_, kind)| kind.clone())
+        })
+    });
+    match cached {
+        // Outside a layout: decode, keep nothing.
+        None => decode_image_once(&std::sync::Arc::new(bytes)),
+        Some(Some(kind)) => kind,
+        Some(None) => {
+            let bytes = std::sync::Arc::new(bytes);
+            let kind = decode_image_once(&bytes);
+            DECODED.with(|cell| {
+                if let Some(map) = cell.borrow_mut().as_mut() {
+                    map.entry(key).or_default().push((bytes, kind.clone()));
+                }
+            });
+            kind
+        }
+    }
+}
+
+fn decode_image_once(bytes: &pdf::Pixels) -> Option<ImageKind> {
+    if let Some((width, height, rgb, texts)) = metafile::render(bytes) {
         let raster = ImageKind::Rgb {
             width,
             height,
-            bytes: rgb,
+            bytes: rgb.into(),
             alpha: None,
         };
         if texts.is_empty() {
@@ -643,32 +662,46 @@ pub(super) fn decode_image(bytes: Vec<u8>) -> Option<ImageKind> {
     if bytes.len() > 3
         && bytes[0] == 0xFF
         && bytes[1] == 0xD8
-        && let Some((width, height, components)) = jpeg_info(&bytes)
+        && let Some((width, height, components)) = jpeg_info(bytes)
     {
         // Word converts a CMYK photo to RGB for its PDF; embedded as
         // DeviceCMYK it renders far darker (fixtures_500 00feb732: 99% of
         // the photo under the ink threshold against Word's 64%).
         if components == 4
-            && let Ok(img) = image::load_from_memory(&bytes)
+            && let Ok(img) = image::load_from_memory(bytes)
         {
-            let rgb = img.to_rgb8();
+            let rgb = img.into_rgb8();
             return Some(ImageKind::Rgb {
                 width: rgb.width(),
                 height: rgb.height(),
-                bytes: rgb.into_raw(),
+                bytes: rgb.into_raw().into(),
                 alpha: None,
             });
         }
         return Some(ImageKind::Jpeg {
             width,
             height,
-            bytes,
+            bytes: bytes.clone(),
             components,
         });
     }
-    let img = image::load_from_memory(&bytes).ok()?;
+    // A PNG the PDF can take as it is: never decoded. One with transparency:
+    // decoded a row at a time into the samples and the mask, never as a whole
+    // RGBA image and a copy of it. Any other picture: the `image` crate.
+    if let Some(png) = png_pass::pass_through(bytes) {
+        return Some(ImageKind::Png(std::sync::Arc::new(png)));
+    }
+    if let Some((width, height, rgb, alpha)) = png_pass::rows_with_alpha(bytes) {
+        return Some(ImageKind::Rgb {
+            width,
+            height,
+            bytes: rgb.into(),
+            alpha: Some(alpha.into()),
+        });
+    }
+    let img = image::load_from_memory(bytes).ok()?;
     if img.color().has_alpha() {
-        let rgba = img.to_rgba8();
+        let rgba = img.into_rgba8();
         let (width, height) = (rgba.width(), rgba.height());
         let mut rgb = Vec::with_capacity((width * height * 3) as usize);
         let mut alpha = Vec::with_capacity((width * height) as usize);
@@ -679,17 +712,50 @@ pub(super) fn decode_image(bytes: Vec<u8>) -> Option<ImageKind> {
         return Some(ImageKind::Rgb {
             width,
             height,
-            bytes: rgb,
-            alpha: Some(alpha),
+            bytes: rgb.into(),
+            alpha: Some(alpha.into()),
         });
     }
-    let rgb = img.to_rgb8();
+    let rgb = img.into_rgb8();
     Some(ImageKind::Rgb {
         width: rgb.width(),
         height: rgb.height(),
-        bytes: rgb.into_raw(),
+        bytes: rgb.into_raw().into(),
         alpha: None,
     })
+}
+
+/// A raster picture's width, height, RGB samples and alpha plane, owned.
+type Samples = (u32, u32, Vec<u8>, Option<Vec<u8>>);
+
+/// A raster picture's samples to change (an effect: washed out, soft edges,
+/// duotone), as owned RGB and alpha: a JPEG or a passed-through PNG is decoded
+/// here, and shared samples are copied, once, for the effect to write.
+/// `Err` hands back a picture that has no samples (a metafile, a shape);
+/// `Ok(None)` is a picture that can't be decoded.
+fn raster_samples(kind: ImageKind) -> Result<Option<Samples>, ImageKind> {
+    let decoded = |bytes: &[u8]| {
+        image::load_from_memory(bytes).ok().map(|img| {
+            let rgb = img.into_rgb8();
+            (rgb.width(), rgb.height(), rgb.into_raw(), None)
+        })
+    };
+    match kind {
+        ImageKind::Jpeg { bytes, .. } => Ok(decoded(&bytes)),
+        ImageKind::Png(png) => Ok(decoded(&png.source)),
+        ImageKind::Rgb {
+            width,
+            height,
+            bytes,
+            alpha,
+        } => Ok(Some((
+            width,
+            height,
+            bytes.to_vec(),
+            alpha.map(|a| a.to_vec()),
+        ))),
+        other => Err(other),
+    }
 }
 
 pub(super) fn jpeg_info(data: &[u8]) -> Option<(u32, u32, u8)> {

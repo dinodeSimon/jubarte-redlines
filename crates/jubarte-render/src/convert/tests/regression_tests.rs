@@ -27,8 +27,8 @@ fn raster_formats_preserve_dimensions_and_rgb_samples() {
             panic!("{format:?} must decode as RGB");
         };
         assert_eq!((width, height), (2, 2), "{format:?}");
-        assert_eq!(bytes, pixels, "{format:?}");
-        assert!(alpha.is_none_or(|a| a == [255; 4]), "{format:?}");
+        assert_eq!(&bytes[..], &pixels[..], "{format:?}");
+        assert!(alpha.is_none_or(|a| a[..] == [255; 4]), "{format:?}");
     }
 }
 
@@ -50,7 +50,7 @@ fn transparent_gif_preserves_the_alpha_mask() {
     };
     assert_eq!((width, height), (2, 1));
     assert_eq!(&bytes[..3], &[255, 0, 0]);
-    assert_eq!(alpha, Some(vec![255, 0]));
+    assert_eq!(alpha.as_deref().map(Vec::as_slice), Some(&[255, 0][..]));
 }
 
 #[test]
@@ -65,8 +65,8 @@ fn washout_clamps_highlights_and_preserves_transparency() {
     let image = ImageKind::Rgb {
         width: 2,
         height: 1,
-        bytes: vec![0, 100, 255, 50, 200, 128],
-        alpha: Some(vec![0, 128]),
+        bytes: vec![0, 100, 255, 50, 200, 128].into(),
+        alpha: Some(vec![0, 128].into()),
     };
     let ImageKind::Rgb {
         width,
@@ -78,8 +78,8 @@ fn washout_clamps_highlights_and_preserves_transparency() {
         panic!("washed image remains RGB");
     };
     assert_eq!((width, height), (2, 1));
-    assert_eq!(bytes, [207, 236, 255, 221, 255, 244]);
-    assert_eq!(alpha, Some(vec![0, 128]));
+    assert_eq!(&bytes[..], &[207, 236, 255, 221, 255, 244][..]);
+    assert_eq!(alpha.as_deref().map(Vec::as_slice), Some(&[0, 128][..]));
 }
 
 #[test]
@@ -87,8 +87,8 @@ fn soft_edges_multiply_existing_alpha_without_changing_color() {
     let image = ImageKind::Rgb {
         width: 5,
         height: 5,
-        bytes: vec![42; 75],
-        alpha: Some(vec![128; 25]),
+        bytes: vec![42; 75].into(),
+        alpha: Some(vec![128; 25].into()),
     };
     let ImageKind::Rgb {
         width,
@@ -100,11 +100,11 @@ fn soft_edges_multiply_existing_alpha_without_changing_color() {
         panic!("softened image remains RGB");
     };
     assert_eq!((width, height), (5, 5));
-    assert_eq!(bytes, vec![42; 75]);
+    assert_eq!(&bytes[..], &[42; 75][..]);
     let alpha = alpha.unwrap();
     assert_eq!(
-        alpha,
-        vec![
+        &alpha[..],
+        &[
             32, 32, 32, 32, 32, 32, 96, 96, 96, 32, 32, 96, 128, 96, 32, 32, 96, 96, 96, 32, 32,
             32, 32, 32, 32
         ]
@@ -116,14 +116,14 @@ fn soft_edges_create_a_mask_for_an_opaque_single_pixel() {
     let image = ImageKind::Rgb {
         width: 1,
         height: 1,
-        bytes: vec![1, 2, 3],
+        bytes: vec![1, 2, 3].into(),
         alpha: None,
     };
     let ImageKind::Rgb { bytes, alpha, .. } = soften_edges(image, 0.1, 0.1) else {
         panic!("softened image remains RGB");
     };
-    assert_eq!(bytes, [1, 2, 3]);
-    assert_eq!(alpha, Some(vec![128]));
+    assert_eq!(&bytes[..], &[1, 2, 3][..]);
+    assert_eq!(alpha.as_deref().map(Vec::as_slice), Some(&[128][..]));
 }
 
 #[test]
