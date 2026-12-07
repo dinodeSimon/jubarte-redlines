@@ -1,8 +1,8 @@
-// Added by the dinodeSimon/jubarte-redlines fork of Jubarte (branch dinode/0.21.0).
-
 // SPDX-FileCopyrightText: 2026 Jandira Technologies, LLC
 //
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0
+//
+// Added by the dinodeSimon/jubarte-redlines fork of Jubarte (branch dinode/0.21.0).
 
 //! A PDF's title and language, as Word's Save as PDF writes them: `/Title`
 //! from the file's core properties, shown in the title bar

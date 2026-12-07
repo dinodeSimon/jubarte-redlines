@@ -7,6 +7,7 @@ mod common;
 
 mod convert_alternate_content;
 mod convert_docx_to_png;
+mod convert_pdf_info;
 mod convert_revision_palette;
 mod font_unavailable;
 mod m_opc_explicit_close;
