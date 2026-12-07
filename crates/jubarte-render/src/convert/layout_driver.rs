@@ -715,6 +715,7 @@ pub(super) fn layout_with_facts(
         bookmark_pages: std::mem::take(&mut lay.bookmark_pages)
             .into_iter()
             .collect(),
+        info: PdfInfo::default(),
     };
     (lay.pages, facts)
 }
