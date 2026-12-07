@@ -669,7 +669,7 @@ pub struct LayoutFacts {
     /// number format and chapter prefix applied, so "iii" or "2-1").
     pub bookmark_pages: BTreeMap<String, String>,
     /// The PDF's title and language, from the package's own parts.
-    pub(crate) info: PdfInfo,
+    pub info: PdfInfo,
 }
 
 /// Lay `docx` out as the default convert does and report its page facts.
