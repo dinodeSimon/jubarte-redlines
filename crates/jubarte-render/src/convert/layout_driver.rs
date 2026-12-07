@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jandira Technologies, LLC
 //
 // SPDX-License-Identifier: Apache-2.0
+//
+// Changed from Jubarte 0.21.0 by the dinodeSimon/jubarte-redlines fork (branch dinode/0.21.0).
 
 //! The layout driver: pages, chrome and layout facts.
 

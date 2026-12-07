@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Jandira Technologies, LLC
 #
 # SPDX-License-Identifier: Apache-2.0
+#
+# Changed from Jubarte 0.21.0 by the dinodeSimon/jubarte-redlines fork (branch dinode/0.21.0).
 
 # Workspace root (plan A3): the facade package sits at `.`, the split crates
 # join under `crates/*` as T4.1+ extract them. The standalone binding

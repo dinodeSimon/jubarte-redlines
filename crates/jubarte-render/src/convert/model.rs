@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Jandira Technologies, LLC
 //
 // SPDX-License-Identifier: Apache-2.0
+//
+// Changed from Jubarte 0.21.0 by the dinodeSimon/jubarte-redlines fork (branch dinode/0.21.0).
 
 //! The conversion's document model: run and paragraph styles, page setup,
 //! blocks, tables, laid images and text boxes, and float anchoring.

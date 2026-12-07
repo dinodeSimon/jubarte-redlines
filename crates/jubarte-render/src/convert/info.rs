@@ -1,3 +1,5 @@
+// Added by the dinodeSimon/jubarte-redlines fork of Jubarte (branch dinode/0.21.0).
+
 //! What a PDF says of its document, as Word's Save as PDF writes it: the
 //! title (`/Info /Title`, shown in the viewer's title bar with
 //! `/ViewerPreferences /DisplayDocTitle`) and the document's language
